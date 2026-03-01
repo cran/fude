@@ -1,3 +1,10 @@
+# fude 0.4.0
+
+* Added support for processing data without requiring the local government code to be pre-written.
+* Renamed the `community` argument to `rcom` in several functions.
+* Standardized column names to lowercase.
+* Added support for reading data from the MAFF database (<https://www.maff.go.jp/j/tokei/census/shuraku_data/>).
+
 # fude 0.3.7
 
 * Added support for reading FlatGeobuf files in addition to GeoJSON files.
@@ -14,7 +21,7 @@
 
 # fude 0.3.4
 
-* Support for polygon data that is not split.
+* Added support for polygon data that is not split.
 
 # fude 0.3.3
 

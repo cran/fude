@@ -4,28 +4,24 @@
 \alias{combine_fude}
 \title{Combine the Fude Polygon data with the agricultural community boundary data}
 \usage{
-combine_fude(data, boundary, city, kcity = "", community = "", year = NULL)
+combine_fude(data, boundary, city, kcity = "", rcom = "", year = NULL)
 }
 \arguments{
-\item{data}{List of \code{\link[sf:sf]{sf::sf()}} objects.}
+\item{data}{Fude Polygon data as returned by \code{\link[=read_fude]{read_fude()}}.}
 
-\item{boundary}{List of one or more agricultural community boundary data provided by
-the MAFF.}
+\item{boundary}{Agricultural community boundary data as returned by \code{\link[=get_boundary]{get_boundary()}}.}
 
-\item{city}{A local government name in Japanese to be extracted. In the case of
-overlapping local government names, this must contain the prefecture name
-in Japanese and the prefecture code in romaji (e.g., "Fuchu-shi, 13",
-"fuchu 13",  "34 fuchu-shi",  "34, FUCHU-CHO"). Alternatively, it could be
-a 6-digit local government code.}
+\item{city}{A character vector of local government names or 6-digit local government
+codes to extract.}
 
-\item{kcity}{String by regular expression. One or more former village name in Japanese
-to be extracted.}
+\item{kcity}{A regular expression. One or more former municipality names (in Japanese)
+to extract.}
 
-\item{community}{String by regular expression. One or more agricultural community name in
-Japanese to be extracted.}
+\item{rcom}{A regular expression. One or more agricultural community names (in
+Japanese) to extract.}
 
-\item{year}{Year in the column name of the \code{data}. If there is more than one
-applicable local government code, it is required.}
+\item{year}{Year in the column name of the \code{data}. If there is more than one applicable
+local government code, it is required.}
 }
 \value{
 A list of \code{\link[sf:sf]{sf::sf()}} objects.
@@ -35,7 +31,7 @@ A list of \code{\link[sf:sf]{sf::sf()}} objects.
 Fude Polygon data to the community units.
 }
 \examples{
-\dontshow{if (interactive()) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}
+\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
 path <- system.file("extdata", "castle.zip", package = "fude")
 d <- read_fude(path, stringsAsFactors = FALSE)
 b <- get_boundary(d)

@@ -1,37 +1,45 @@
-#' Prepare Leaflet Map for Fude Polygon Data
+#' Prepare Leaflet map for Fude Polygon data
 #'
 #' @description
 #' Prepares a Leaflet map for Fude Polygon data.
+#'
 #' @param data
 #'   A list or data frame containing Fude Polygon data.
-#' @param community
+#' @param height
+#'   Height of the map.
+#' @param rcom
 #'   A logical value indicating whether to overlay community data on the map.
-#' @return A Leaflet map object with Fude Polygon data with an HTML table.
+#'
+#' @return
+#'   A Leaflet map object with Fude Polygon data with an HTML table.
 #'
 #' @export
-shiny_fude <- function(data, community = FALSE) {
-
+shiny_fude <- function(
+  data,
+  height = 1000,
+  rcom = FALSE
+) {
   if ("fude" %in% names(data)) {
-      data_fude <- data$fude %>%
-        dplyr::mutate(
-          layerId = .data$polygon_uuid,
-          label = .data$polygon_uuid
-        )
-    } else {
-      data_fude <- data %>%
-        dplyr::mutate(
-          layerId = .data$polygon_uuid,
-          label = .data$RCOM_NAME
-        )
-    }
+    data_fude <- data$fude |>
+      dplyr::mutate(
+        layerId = .data$polygon_uuid,
+        label = .data$polygon_uuid
+      )
+  } else {
+    data_fude <- data |>
+      dplyr::mutate(
+        layerId = .data$polygon_uuid,
+        label = .data$rcom_name
+      )
+  }
 
-    if (community && "community" %in% names(data)) {
-      data_community <- data$community %>%
-        dplyr::mutate(
-          community_layerId = .data$RCOM,
-          community_label = .data$RCOM_NAME
-        )
-    }
+  if (rcom && "rcom" %in% names(data)) {
+    data_rcom <- data$rcom |>
+      dplyr::mutate(
+        rcom_layerId = .data$rcom,
+        rcom_label = .data$rcom_name
+      )
+  }
 
   ui <- shiny::fluidPage(
     shiny::tags$head(
@@ -45,7 +53,7 @@ shiny_fude <- function(data, community = FALSE) {
     shiny::titlePanel("Fude Polygon"),
     shiny::sidebarLayout(
       shiny::sidebarPanel(
-        leaflet::leafletOutput("mapfilter", height = 250),
+        leaflet::leafletOutput("mapfilter", height = height),
         shiny::actionButton("clear_selection", "Clear")
       ),
       shiny::mainPanel(
@@ -54,7 +62,11 @@ shiny_fude <- function(data, community = FALSE) {
     )
   )
 
-  server <- function(input, output, session) {
+  server <- function(
+    input,
+    output,
+    session
+  ) {
     rv <- shiny::reactiveValues(selected_fude = NULL, filtered_data = data_fude)
 
     shiny::observeEvent(input$mapfilter_shape_click, {
@@ -63,20 +75,22 @@ shiny_fude <- function(data, community = FALSE) {
       if (click$id %in% rv$selected_fude) {
         rv$selected_fude <- rv$selected_fude[rv$selected_fude != click$id]
       } else if (click$id == "selected") {
-        rv$selected_fude <- rv$selected_fude[rv$selected_fude != utils::tail(rv$selected_fude, n = 1)]
+        rv$selected_fude <- rv$selected_fude[
+          rv$selected_fude != utils::tail(rv$selected_fude, n = 1)
+        ]
       } else {
         rv$selected_fude <- c(rv$selected_fude, click$id)
       }
 
-      proxy <- leaflet::leafletProxy("mapfilter", session) %>%
+      proxy <- leaflet::leafletProxy("mapfilter", session) |>
         leaflet::clearShapes()
 
-      if (community) {
-        proxy %>%
+      if (rcom) {
+        proxy |>
           leaflet::addPolygons(
-            data = data_community,
-            layerId = ~community_layerId,
-            label = ~community_label,
+            data = data_rcom,
+            layerId = ~rcom_layerId,
+            label = ~rcom_label,
             fillColor = "gray",
             color = "black",
             weight = 2,
@@ -84,7 +98,7 @@ shiny_fude <- function(data, community = FALSE) {
           )
       }
 
-      proxy %>%
+      proxy |>
         leaflet::addPolygons(
           data = data_fude,
           layerId = ~layerId,
@@ -92,13 +106,16 @@ shiny_fude <- function(data, community = FALSE) {
           fillColor = "steelblue",
           color = "black",
           weight = 2,
-          fillOpacity = ifelse(data_fude$polygon_uuid %in% rv$selected_fude, 1, 0.1),
+          fillOpacity = ifelse(
+            data_fude$polygon_uuid %in% rv$selected_fude,
+            1,
+            0.1
+          ),
           highlightOptions = leaflet::highlightOptions(
             fillOpacity = 1,
             bringToFront = TRUE
           )
         )
-
     })
 
     output$mapfilter <- leaflet::renderLeaflet({
@@ -112,12 +129,12 @@ shiny_fude <- function(data, community = FALSE) {
         )
       )
 
-      if (community) {
-        proxy <- proxy %>%
+      if (rcom) {
+        proxy <- proxy |>
           leaflet::addPolygons(
-            data = data_community,
-            layerId = ~community_layerId,
-            label = ~community_label,
+            data = data_rcom,
+            layerId = ~rcom_layerId,
+            label = ~rcom_label,
             fillColor = "gray",
             color = "black",
             weight = 2,
@@ -125,7 +142,7 @@ shiny_fude <- function(data, community = FALSE) {
           )
       }
 
-      proxy %>%
+      proxy |>
         leaflet::addPolygons(
           layerId = ~layerId,
           label = ~label,
@@ -141,19 +158,19 @@ shiny_fude <- function(data, community = FALSE) {
     })
 
     output$table <- DT::renderDT({
-      rv$filtered_data %>%
-        sf::st_set_geometry(NULL) %>%
-        dplyr::mutate_if(~inherits(.x, "units"), as.numeric) %>%
+      rv$filtered_data |>
+        sf::st_set_geometry(NULL) |>
+        dplyr::mutate_if(~ inherits(.x, "units"), as.numeric) |>
         DT::datatable(
-          selection = 'single',  # Allow single row selection
-          filter = 'top',
-          extensions = 'Buttons',
+          selection = "single",
+          filter = "top",
+          extensions = "Buttons",
           options = list(
             pageLength = 25,
-            dom = 'Blfrtip',
+            dom = "Blfrtip",
             buttons = list(
-              c('csv', 'excel'),
-              I('colvis')
+              c("csv", "excel"),
+              I("colvis")
             )
           )
         )
@@ -161,7 +178,7 @@ shiny_fude <- function(data, community = FALSE) {
 
     shiny::observe({
       if (!is.null(rv$selected_fude) && length(rv$selected_fude) > 0) {
-        rv$filtered_data <- data_fude %>%
+        rv$filtered_data <- data_fude |>
           dplyr::filter(layerId %in% rv$selected_fude)
       } else {
         rv$filtered_data <- data_fude
@@ -174,15 +191,15 @@ shiny_fude <- function(data, community = FALSE) {
         selected_polygon_uuid <- rv$filtered_data$polygon_uuid[selected_row]
         rv$selected_fude <- selected_polygon_uuid
 
-        proxy <- leaflet::leafletProxy("mapfilter", session) %>%
+        proxy <- leaflet::leafletProxy("mapfilter", session) |>
           leaflet::clearShapes()
 
-        if (community) {
-          proxy %>%
+        if (rcom) {
+          proxy |>
             leaflet::addPolygons(
-              data = data_community,
-              layerId = ~community_layerId,
-              label = ~community_label,
+              data = data_rcom,
+              layerId = ~rcom_layerId,
+              label = ~rcom_label,
               fillColor = "gray",
               color = "black",
               weight = 2,
@@ -190,7 +207,7 @@ shiny_fude <- function(data, community = FALSE) {
             )
         }
 
-        proxy %>%
+        proxy |>
           leaflet::addPolygons(
             data = data_fude,
             layerId = ~layerId,
@@ -198,13 +215,16 @@ shiny_fude <- function(data, community = FALSE) {
             fillColor = "steelblue",
             color = "black",
             weight = 2,
-            fillOpacity = ifelse(data_fude$polygon_uuid %in% rv$selected_fude, 1, 0.1),
+            fillOpacity = ifelse(
+              data_fude$polygon_uuid %in% rv$selected_fude,
+              1,
+              0.1
+            ),
             highlightOptions = leaflet::highlightOptions(
               fillOpacity = 1,
               bringToFront = TRUE
             )
           )
-
       }
     })
 
@@ -212,15 +232,15 @@ shiny_fude <- function(data, community = FALSE) {
       rv$selected_fude <- NULL
       rv$filtered_data <- data_fude
 
-      proxy <- leaflet::leafletProxy("mapfilter", session) %>%
+      proxy <- leaflet::leafletProxy("mapfilter", session) |>
         leaflet::clearShapes()
 
-      if (community) {
-        proxy %>%
+      if (rcom) {
+        proxy |>
           leaflet::addPolygons(
-            data = data_community,
-            layerId = ~community_layerId,
-            label = ~community_label,
+            data = data_rcom,
+            layerId = ~rcom_layerId,
+            label = ~rcom_label,
             fillColor = "gray",
             color = "black",
             weight = 2,
@@ -228,7 +248,7 @@ shiny_fude <- function(data, community = FALSE) {
           )
       }
 
-      proxy %>%
+      proxy |>
         leaflet::addPolygons(
           data = data_fude,
           layerId = ~layerId,
@@ -242,12 +262,15 @@ shiny_fude <- function(data, community = FALSE) {
             bringToFront = TRUE
           )
         )
-
     })
-   }
+  }
 
   return(list(ui = ui, server = server))
-
 }
 
-utils::globalVariables(c("layerId", "label", "community_layerId", "community_label"))
+utils::globalVariables(c(
+  "layerId",
+  "label",
+  "rcom_layerId",
+  "rcom_label"
+))

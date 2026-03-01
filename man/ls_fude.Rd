@@ -2,15 +2,15 @@
 % Please edit documentation in R/ls_fude.R
 \name{ls_fude}
 \alias{ls_fude}
-\title{Itemize the structure of Fude Polygon data}
+\title{Inspect the Structure of Fude Polygon Data}
 \usage{
 ls_fude(data)
 }
 \arguments{
-\item{data}{List of \code{\link[sf:sf]{sf::sf()}} objects.}
+\item{data}{Fude Polygon data as returned by \code{\link[=read_fude]{read_fude()}}.}
 }
 \value{
-A data.frame.
+A data frame.
 }
 \description{
 \code{ls_fude()} lists the year and the local government names (or codes) in

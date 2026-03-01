@@ -3,27 +3,27 @@
 #' @description
 #' `combine_fude()` uses the agricultural community boundary data to reduce the
 #' Fude Polygon data to the community units.
+#'
 #' @param data
-#'   List of [sf::sf()] objects.
+#'   Fude Polygon data as returned by [read_fude()].
 #' @param boundary
-#'   List of one or more agricultural community boundary data provided by
-#'   the MAFF.
+#'   Agricultural community boundary data as returned by [get_boundary()].
 #' @param city
-#'   A local government name in Japanese to be extracted. In the case of
-#'   overlapping local government names, this must contain the prefecture name
-#'   in Japanese and the prefecture code in romaji (e.g., "Fuchu-shi, 13",
-#'   "fuchu 13",  "34 fuchu-shi",  "34, FUCHU-CHO"). Alternatively, it could be
-#'   a 6-digit local government code.
+#'   A character vector of local government names or 6-digit local government
+#'   codes to extract.
 #' @param kcity
-#'   String by regular expression. One or more former village name in Japanese
-#'   to be extracted.
-#' @param community
-#'   String by regular expression. One or more agricultural community name in
-#'   Japanese to be extracted.
+#'   A regular expression. One or more former municipality names (in Japanese)
+#'   to extract.
+#' @param rcom
+#'   A regular expression. One or more agricultural community names (in
+#'   Japanese) to extract.
 #' @param year
-#'   Year in the column name of the `data`. If there is more than one
-#'   applicable local government code, it is required.
-#' @returns A list of [sf::sf()] objects.
+#'   Year in the column name of the `data`. If there is more than one applicable
+#'   local government code, it is required.
+#'
+#' @returns
+#'   A list of [sf::sf()] objects.
+#'
 #' @seealso [read_fude()].
 #'
 #' @examplesIf interactive()
@@ -34,61 +34,75 @@
 #' @importFrom magrittr %>%
 #'
 #' @export
-combine_fude <- function(data,
-                         boundary,
-                         city,
-                         kcity = "",
-                         community = "",
-                         year = NULL) {
+combine_fude <- function(
+  data,
+  boundary,
+  city,
+  kcity = "",
+  rcom = "",
+  year = NULL
+) {
+  validate_fude(data)
+  data <- add_local_government_cd(data)
 
-  extracted_boundary <- extract_boundary(boundary = boundary,
-                                         city = city,
-                                         kcity = kcity,
-                                         community = community,
-                                         all = TRUE)
+  extracted <- extract_boundary(
+    boundary = boundary,
+    city = city,
+    kcity = kcity,
+    rcom = rcom,
+    layer = TRUE
+  )
 
   location_info <- find_pref_name(city)
   lg_code <- find_lg_code(location_info$pref, location_info$city)
 
   if ("key" %in% names(data[[1]])) {
-
-    target_key <- unique(extracted_boundary$community$KEY)
-    fude_original <- data[[grepl(paste0("_", substr(lg_code, start = 1, stop = 2), "$"), names(data))]] |>
+    target_key <- unique(extracted$rcom$key)
+    fude_original <- data[[grepl(
+      paste0("_", substr(lg_code, start = 1, stop = 2), "$"),
+      names(data)
+    )]] |>
       dplyr::filter(.data$key %in% target_key) |>
-      dplyr::left_join(extracted_boundary$community |>
-                         sf::st_set_geometry(NULL) |>
-                         dplyr::select(-.data$local_government_cd),
-                       by = c("key" = "KEY")) %>%
+      dplyr::left_join(
+        extracted$rcom |>
+          sf::st_set_geometry(NULL) |>
+          dplyr::select(-.data$local_government_cd),
+        by = "key"
+      ) %>%
       dplyr::mutate(
         centroid = sf::st_sfc(
-          purrr::map2(.data$point_lng, .data$point_lat, ~ sf::st_point(c(.x, .y))),
+          purrr::map2(
+            .data$point_lng,
+            .data$point_lat,
+            ~ sf::st_point(c(.x, .y))
+          ),
           crs = sf::st_crs(.)
         )
       )
 
     result <- list(
       fude = fude_original,
-      community = extracted_boundary$community,
-      community_union = extracted_boundary$community_union,
-      kcity = extracted_boundary$kcity,
-      city = extracted_boundary$city,
-      pref = extracted_boundary$pref
+      rcom = extracted$rcom,
+      rcom_union = extracted$rcom_union,
+      kcity = extracted$kcity,
+      city = extracted$city,
+      pref = extracted$pref
     )
-
   } else {
-
     local_government_cd <- unlist(
       lapply(names(data), function(i) unique(data[[i]]$local_government_cd))
     )
 
     data_no <- which(local_government_cd %in% lg_code)
     if (length(data_no) != 1) {
-
       if (is.null(year)) {
-        stop("Specify the year since there are multiple applicable local government codes.")
+        stop(
+          "Specify the year since there are multiple applicable local government codes."
+        )
       } else {
-
-        data_no <- data_no[which(as.character(year) == sub("(_.*)", "", names(data)[data_no]))]
+        data_no <- data_no[which(
+          as.character(year) == sub("(_.*)", "", names(data)[data_no])
+        )]
 
         if (length(data_no) == 0) {
           stop("Specify the correct year.")
@@ -98,24 +112,35 @@ combine_fude <- function(data,
 
     target_fude <- data[[data_no]]
     intersection_fude <- target_fude |>
-      sf::st_intersection(extracted_boundary$community |>
-                            dplyr::select(-.data$local_government_cd))
+      sf::st_intersection(
+        extracted$rcom |>
+          dplyr::select(-.data$local_government_cd)
+      )
 
-    fude_original <- target_fude[target_fude$polygon_uuid %in% unique(intersection_fude$polygon_uuid), ]
+    fude_original <- target_fude[
+      target_fude$polygon_uuid %in% unique(intersection_fude$polygon_uuid),
+    ]
     fude_filtered <- intersection_fude |>
       dplyr::filter(!duplicated(.data$polygon_uuid))
 
-    common_cols <- setdiff(intersect(names(fude_original), names(fude_filtered)), "polygon_uuid")
+    common_cols <- setdiff(
+      intersect(names(fude_original), names(fude_filtered)),
+      "polygon_uuid"
+    )
 
     fude_selected <- fude_filtered |>
       dplyr::select(-dplyr::one_of(common_cols)) |>
       sf::st_set_geometry(NULL)
 
-    fude_original <- fude_original %>%
+    fude_original <- fude_original |>
       dplyr::left_join(fude_selected, by = "polygon_uuid") %>%
       dplyr::mutate(
         centroid = sf::st_sfc(
-          purrr::map2(.data$point_lng, .data$point_lat, ~ sf::st_point(c(.x, .y))),
+          purrr::map2(
+            .data$point_lng,
+            .data$point_lat,
+            ~ sf::st_point(c(.x, .y))
+          ),
           crs = sf::st_crs(.)
         )
       )
@@ -130,16 +155,18 @@ combine_fude <- function(data,
     result <- list(
       fude = fude_original,
       fude_split = intersection_fude,
-      community = extracted_boundary$community,
-      community_union = extracted_boundary$community_union,
-      kcity = extracted_boundary$kcity,
-      city = extracted_boundary$city,
-      pref = extracted_boundary$pref
+      rcom = extracted$rcom,
+      rcom_union = extracted$rcom_union,
+      kcity = extracted$kcity,
+      city = extracted$city,
+      pref = extracted$pref
     )
-
   }
 
-  message(paste(length(unique(extracted_boundary$community$KEY)), "communities have been extracted."))
+  message(paste(
+    length(unique(extracted$rcom$key)),
+    "communities have been extracted."
+  ))
 
   return(result)
 }
