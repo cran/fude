@@ -1,7 +1,7 @@
 Package: fude
 Type: Package
 Title: Utilities for Fude Polygon
-Version: 0.4.0
+Version: 0.4.1
 Authors@R: 
     person(given = "Takeshi",
            family = "Nishimura",
@@ -17,16 +17,15 @@ URL: https://github.com/takeshinishimura/fude,
 BugReports: https://github.com/takeshinishimura/fude/issues
 Encoding: UTF-8
 LazyData: true
-Depends: R (>= 4.1.0)
-Imports: dplyr, DT, glue, leaflet, magrittr, purrr, readxl, sf, shiny,
-        units
-Suggests: testthat (>= 3.0.0)
+Depends: R (>= 4.2.0)
+Imports: dplyr, readr, readxl, sf, units
+Suggests: DT, leaflet, shiny, testthat (>= 3.0.0)
 RoxygenNote: 7.3.3
 Config/testthat/edition: 3
 NeedsCompilation: no
-Packaged: 2026-03-01 13:25:26 UTC; takeshinishimura
+Packaged: 2026-04-05 04:36:54 UTC; takeshinishimura
 Author: Takeshi Nishimura [aut, cph, cre] (ORCID:
     <https://orcid.org/0000-0003-1761-4300>)
 Maintainer: Takeshi Nishimura <takenishi@gmail.com>
 Repository: CRAN
-Date/Publication: 2026-03-01 13:40:02 UTC
+Date/Publication: 2026-04-05 04:50:02 UTC
