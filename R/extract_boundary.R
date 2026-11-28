@@ -21,6 +21,11 @@
 #'   boundaries together with former municipality, municipality, and prefecture
 #'   boundary layers.
 #'
+#' @details
+#' Names are matched using the agricultural community reference year (`rcom_year`)
+#' recorded in `boundary`. Use boundaries from a single reference year. If no
+#' reference year is recorded, the 2020 lookup is used for compatibility.
+#'
 #' @returns
 #'   If `layer = FALSE`, an [sf::sf()] object. If `layer = TRUE`, a named list of
 #'   [sf::sf()] objects.
@@ -35,12 +40,6 @@ extract_boundary <- function(
   rcom = "",
   layer = FALSE
 ) {
-  target_key <- find_key(
-    city = city,
-    kcity = kcity,
-    rcom = rcom
-  )
-
   x <- if (is.data.frame(boundary)) {
     boundary
   } else if (is.list(boundary)) {
@@ -52,6 +51,19 @@ extract_boundary <- function(
   if (!("key" %in% names(x))) {
     stop("`boundary` must contain a `key` column.")
   }
+
+  known_years <- unique(stats::na.omit(x[["rcom_year"]]))
+  if (length(known_years) > 1L) {
+    stop("Supply boundaries for a single agricultural community reference year.", call. = FALSE)
+  }
+
+  reference_year <- if (length(known_years)) known_years[[1L]] else 2020L
+  target_key <- find_key(
+    city = city,
+    kcity = kcity,
+    rcom = rcom,
+    rcom_year = reference_year
+  )
 
   if (!any(target_key %in% x$key)) {
     target_key <- unique(sub("\\d{3}$", "000", target_key))
@@ -83,18 +95,16 @@ extract_boundary <- function(
     ) |>
     add_xy()
 
-  extracted_type <- if (!any(extracted$rcom == "000")) {
-    "communities"
-  } else {
+  extracted_type <- ifelse(
+    !any(extracted$rcom == "000"),
+    "communities",
     "municipalities"
-  }
+  )
 
   if (isFALSE(layer)) {
     message(nrow(extracted), " ", extracted_type, " have been extracted.")
     return(extracted)
   }
-
-  boundary_crs <- sf::st_crs(extracted)
 
   extracted_union <- extracted |>
     sf::st_union() |>
@@ -103,110 +113,60 @@ extract_boundary <- function(
     sf::st_as_sf() |>
     add_xy()
 
-  pref_geometries <- x |>
-    sf::st_union() |>
-    sf::st_geometry()
-
-  pref_map <- sf::st_sf(
-    pref_code = fude_to_pref_code(x),
-    geometry = pref_geometries
-  ) |>
-    sf::st_set_crs(boundary_crs) |>
-    dplyr::left_join(fude::pref_code_table, by = "pref_code") |>
+  pref_map <- x |>
+    dplyr::mutate(pref = substr(.data$key, 1L, 2L)) |>
+    dplyr::group_by(.data$pref) |>
+    dplyr::summarise(.groups = "drop") |>
+    dplyr::left_join(fude::pref_code_table, by = "pref") |>
     add_xy()
 
-  all_city <- unique(x$city)
-
-  city_geometries <- lapply(
-    all_city,
-    \(d) {
-      sf::st_geometry(
-        x |>
-          dplyr::filter(.data$city == d) |>
-          sf::st_union()
-      )[[1]]
-    }
+  city_cols <- c(
+    "pref_name", "city_name",
+    "pref_kana", "city_kana",
+    "pref_romaji", "city_romaji"
   )
+  kcity_cols <- append(city_cols, "kcity_name", after = 2L)
 
-  city_map <- sf::st_sf(
-    local_government_cd = unique(modulus11(x$key)),
-    geometry = city_geometries
-  ) |>
-    sf::st_set_crs(boundary_crs) |>
-    dplyr::left_join(
-      fude::city_code_table |>
-        dplyr::select(
-          .data$key,
-          .data$pref_name, .data$city_name,
-          .data$pref_kana, .data$city_kana,
-          .data$pref_romaji, .data$city_romaji,
-          .data$local_government_cd
-        ),
-      by = "local_government_cd"
-    ) |>
-    dplyr::select(-.data$local_government_cd) |>
-    dplyr::mutate(
-      fill = factor(dplyr::if_else(.data$city_name %in% extracted$city_name, 1, 0))
-    ) |>
-    dplyr::as_tibble() |>
-    sf::st_as_sf() |>
-    add_xy()
-
-  x_kcity_code <- x |>
-    dplyr::mutate(
-      kcity_code = paste0(.data$pref, .data$city, .data$kcity)
-    )
-
-  unique_kcity_code <- unique(x_kcity_code$kcity_code)
-
-  kcity_geometries <- lapply(
-    unique_kcity_code,
-    \(d) {
-      sf::st_geometry(
-        x_kcity_code |>
-          dplyr::filter(.data$kcity_code == d) |>
-          sf::st_union()
-      )[[1]]
-    }
-  )
-
-  kcity_map <- sf::st_sf(
-    key = paste0(unique_kcity_code, "000"),
-    geometry = kcity_geometries
-  ) |>
-    sf::st_set_crs(boundary_crs) |>
-    dplyr::left_join(
-      fude::kcity_code_table |>
-        dplyr::select(
-          .data$key,
-          .data$pref_name, .data$city_name,
-          .data$kcity_name,
-          .data$pref_kana, .data$city_kana,
-          .data$pref_romaji, .data$city_romaji
-        ),
-      by = "key"
-    ) |>
-    dplyr::mutate(
-      fill = factor(dplyr::if_else(.data$kcity_name %in% extracted$kcity_name, 1, 0))
-    ) |>
-    dplyr::as_tibble() |>
-    sf::st_as_sf() |>
-    add_xy()
+  city_map <- aggregate_boundary_layer(x, extracted$key, 5L, city_cols)
+  kcity_map <- aggregate_boundary_layer(x, extracted$key, 7L, kcity_cols)
 
   message(nrow(extracted), " ", extracted_type, " have been extracted.")
 
-  return(
-    list(
-      rcom = extracted,
-      rcom_union = extracted_union,
-      kcity = kcity_map,
-      city = city_map,
-      pref = pref_map
-    )
+  list(
+    rcom = extracted,
+    rcom_union = extracted_union,
+    kcity = kcity_map,
+    city = city_map,
+    pref = pref_map
   )
 }
 
-find_pref_name <- function(city) {
+aggregate_boundary_layer <- function(
+  data,
+  selected_keys,
+  code_length,
+  name_cols
+) {
+  suffix <- strrep("0", 10L - code_length)
+  selected <- paste0(substr(selected_keys, 1L, code_length), suffix)
+
+  data |>
+    dplyr::mutate(key = paste0(substr(.data$key, 1L, code_length), suffix)) |>
+    dplyr::group_by(.data$key) |>
+    dplyr::summarise(
+      dplyr::across(
+        dplyr::any_of(name_cols),
+        \(col) dplyr::first(col[!is.na(col)])
+      ),
+      .groups = "drop"
+    ) |>
+    dplyr::mutate(fill = factor(as.integer(.data$key %in% selected))) |>
+    add_xy()
+}
+
+find_pref_name <- function(
+  city
+) {
   city <- as.character(city)[1]
 
   if (grepl("^\\d{6}$", city)) {
@@ -215,13 +175,13 @@ find_pref_name <- function(city) {
     city_kanji <- fude::lg_code_table$city_kanji[matching_idx]
   } else if (grepl("^[A-Za-z0-9, -]+$", city)) {
     matching_idx <- vapply(
-      fude::pref_code_table$pref_code,
+      fude::pref_code_table$pref,
       \(x) grepl(x, city),
       logical(1)
     )
 
     if (sum(matching_idx) == 1) {
-      pref_kanji <- fude::pref_code_table$pref_kanji[matching_idx]
+      pref_kanji <- fude::pref_code_table$pref_name[matching_idx]
       city_kanji <- toupper(gsub(
         paste0(get_pref_code(pref_kanji), "|,|\\s"),
         "",
@@ -233,13 +193,13 @@ find_pref_name <- function(city) {
     }
   } else {
     matching_idx <- vapply(
-      fude::pref_code_table$pref_kanji,
+      fude::pref_code_table$pref_name,
       \(x) grepl(paste0("^", x), city),
       logical(1)
     )
 
     if (sum(matching_idx) == 1) {
-      pref_kanji <- fude::pref_code_table$pref_kanji[matching_idx]
+      pref_kanji <- fude::pref_code_table$pref_name[matching_idx]
       city_kanji <- gsub(paste0("^", pref_kanji, "|\\s|\u3000"), "", city)
     } else {
       pref_kanji <- NULL
@@ -250,7 +210,10 @@ find_pref_name <- function(city) {
   return(list(pref = pref_kanji, city = city_kanji))
 }
 
-find_lg_code <- function(pref, city) {
+find_lg_code <- function(
+  pref,
+  city
+) {
   if (is.null(pref)) {
     if (grepl("^[A-Z-]+$", city)) {
       if (grepl("-SHI|-KU|-CHO|-MACHI|-SON|-MURA", city, ignore.case = TRUE)) {
@@ -308,7 +271,9 @@ find_lg_code <- function(pref, city) {
   matching_idx$lg_code
 }
 
-add_xy <- function(data) {
+add_xy <- function(
+  data
+) {
   coords <- suppressWarnings(
     sf::st_coordinates(
       sf::st_centroid(data)

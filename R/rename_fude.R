@@ -51,7 +51,7 @@ rename_fude <- function(
 
   new_names <- get_lg_name(matching_codes, romaji)
 
-  if (isFALSE(suffix)) {
+  if (!suffix) {
     new_names <- remove_romaji_suffix(new_names)
     new_names <- sub("\u5e02(.*)(\u533a$)", "_\\1", new_names)
     new_names <- sub("(\u5e02|\u533a|\u753a|\u6751)$", "", new_names)
@@ -63,35 +63,9 @@ rename_fude <- function(
 
   names(data) <- new_names
 
-  if (isFALSE(quiet)) {
+  if (!quiet) {
     message(paste(paste0(old_names, " -> ", new_names), collapse = "\n"))
   }
 
   return(data)
-}
-
-get_lg_name <- function(
-  matching_codes,
-  romaji = NULL
-) {
-  matching_idx <- match(matching_codes, fude::lg_code_table$lg_code)
-
-  if (is.null(romaji)) {
-    x <- fude::lg_code_table$city_kanji[matching_idx]
-  } else {
-    x <- fude::lg_code_table$romaji[matching_idx]
-
-    if (identical(romaji, "lower")) {
-      x <- tolower(x)
-    } else if (identical(romaji, "title")) {
-      unique_string <- "uniquestring"
-      tmp <- gsub("-", unique_string, x)
-      tmp <- gsub("_", " ", tmp)
-      x <- tools::toTitleCase(tolower(tmp))
-      x <- gsub(unique_string, "-", x)
-      x <- gsub(" ", "_", x)
-    }
-  }
-
-  return(x)
 }

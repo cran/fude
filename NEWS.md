@@ -1,3 +1,8 @@
+# fude 0.4.2
+
+* Added support for the 2026 Fude Polygon release.
+* Added support for agricultural community boundaries for the 2010, 2015, and 2025 reference years.
+
 # fude 0.4.1
 
 * Reduced the number of packages listed in `Imports` and minimized optional package dependencies where possible.
@@ -6,7 +11,7 @@
 
 # fude 0.4.0
 
-* Added support for processing data without requiring the local government code to be pre-written.
+* Added support for processing data that lack a local government code.
 * Renamed the `community` argument to `rcom` in several functions.
 * Standardized column names to lowercase.
 * Added support for reading data from the MAFF database (<https://www.maff.go.jp/j/tokei/census/shuraku_data/>).
@@ -19,7 +24,7 @@
 
 # fude 0.3.6
 
-* Added columns for additional information on each farmland.
+* Added columns with additional information for each parcel.
 
 # fude 0.3.5
 
